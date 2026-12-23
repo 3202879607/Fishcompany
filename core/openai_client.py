@@ -9,7 +9,7 @@ HOST="api.openai.com"
 
 
 def request(prompt):
-    from response91 import parse
+    from core.openai_response import parse
     if type(prompt) is not str or not prompt or len(prompt.encode())>2048:
         raise ValueError("unexpected input")
     body=json.dumps(dict(model=MODEL,input=prompt,store=False,stream=False,

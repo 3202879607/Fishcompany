@@ -1,5 +1,5 @@
 """Rebuild local goal memory from the one authoritative event stream."""
-from strategy185 import strategy
+from core.goal.feedback import strategy
 
 HINTS={
     "start":"按原步骤推进",

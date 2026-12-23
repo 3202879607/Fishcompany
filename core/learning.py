@@ -6,7 +6,7 @@ import governance
 import power
 from core import coordination, goals, operations, resources, goal_memory
 from economy import digest
-from policy182 import advice, decide
+from core.goal.learning import advice, decide
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS goal_calls182(
     task TEXT NOT NULL, name TEXT NOT NULL, seq INTEGER NOT NULL,

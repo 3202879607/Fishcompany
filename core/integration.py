@@ -9,7 +9,7 @@ import time
 import governance as g
 from core import candidate_tree as tree, quality_gate, quality_close, resources
 from economy import digest
-from merge176 import evaluate
+from core.merge_policy import evaluate
 
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS delivery_heads(

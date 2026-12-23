@@ -3,9 +3,7 @@ import json
 import governance
 from core import goals, goal_drive, goal_team, resources
 from economy import digest
-from lesson193 import methods
-from recap195 import counts
-from review190 import ready
+from core.goal.review import counts, methods, ready
 
 GUIDES={
     "race":"同时提交两次相同请求，核对最终只产生一份记录。",

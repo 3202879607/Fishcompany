@@ -72,3 +72,11 @@ python fish.py serve --port 8078 --goal-task TASK01
 ## 参与项目
 
 欢迎提交可复现的问题、文档改进和离线测试。请先阅读 [贡献指南](CONTRIBUTING.md)。本项目采用 [Apache License 2.0](LICENSE)，依赖和外部服务各自适用其许可及条款。
+
+## 一次查看整单目标
+
+在当前绑定会话执行 `python fish.py goal next 交办号`，省略目标名即可按处理顺序查看所有建议。先核对异常回执，再检查已有成果、失败步骤和待办。组内失败次数多的排在前面。加上目标名仍可单独查询。两种查询都不会派工、计费或确认操作。
+
+`core/goals.py` 负责命令与事件，`core/goal_planning.py` 负责读取证据。`core/goal/` 中的纯函数按状态转换、反馈、学习、调度、执行、复查分组；`agenda.py` 只排序。历史账本表名、锁和回执格式保持不变。
+
+`python fish.py goal run 交办号 --targets 目标甲 目标乙`：原会话一次预览最多八个学习目标，按返回的整批指纹加 `--approve 指纹` 确认。经 `core.goals` 复用 `core.goal_queue`，与逐项 `--job` 等价。不能混用 `--resume`，目标变更须重新预览；不自动附带材料或证据。确认后可能调用模型并计费。

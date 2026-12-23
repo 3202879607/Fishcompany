@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import fcntl
 import json
+from core.goal.encoding import encode
 import os
 import re
 import time
@@ -12,10 +13,6 @@ from economy import digest
 
 SCHEMA="""CREATE TABLE IF NOT EXISTS goal_plans185(
     seal TEXT PRIMARY KEY, plan TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP)"""
-
-
-def encode(value):
-    return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
 
 
 def scope(db,task):

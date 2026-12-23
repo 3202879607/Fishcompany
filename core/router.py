@@ -2,7 +2,7 @@
 import power
 from core import resources
 
-from openai91 import MODEL as API_MODEL
+from core.openai_client import MODEL as API_MODEL
 
 ACCOUNTS={power.HIGH:"office",power.MODEL:"official",power.LOCAL:"local"}
 

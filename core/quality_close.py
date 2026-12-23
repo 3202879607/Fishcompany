@@ -6,7 +6,7 @@ from economy import digest
 
 
 def receipts(db,task,revision,sha,test,review):
-    from quality156 import check
+    from core.quality_receipts import check
     rows=[]
     for run in (test,review):
         row=db.execute("""SELECT r.id,r.task,r.revision,r.material,r.role,m.step,r.model,r.state,r.answer

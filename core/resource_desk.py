@@ -7,7 +7,7 @@ from mode_request import _unique_object
 from model_directory import choices,load
 from economy import ROLES,digest,HIGH,LOCAL
 import deepseek
-import openai91
+from core import openai_client
 from model_profiles import validate_profiles, group_calls
 from flash_limit import configured
 from flash_cost import estimate
@@ -31,7 +31,7 @@ def catalog(home,options):
     known={("office",HIGH):("gpt","普通岗位 · 按职责授权"),
            ("official",deepseek.MODEL):("ds","普通岗位 · 按职责授权"),
            ("local",LOCAL):("qwen","本机专用 · 知识任务"),
-           ("codexapi",openai91.MODEL):("gpt","未配置")}
+           ("codexapi",openai_client.MODEL):("gpt","未配置")}
     result=[]
     for line,info in load(home).get("lines",{}).items():
         for name,variants in info["models"].items():

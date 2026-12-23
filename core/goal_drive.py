@@ -6,7 +6,7 @@ import governance
 import power
 from core import coordination, goal_team, goals, operations, quality_close, resources, tracking
 from economy import digest
-from progress191 import decide
+from core.goal.lifecycle import decide
 
 SCHEMA=(
     """CREATE TABLE IF NOT EXISTS goal_drives191(

@@ -11,8 +11,8 @@ from core import candidate_tree, coordination, dispatch_plan, goal_drive, goal_q
 from core import goals, goal_team, operations, resources
 from economy import digest
 from mode_request import _unique_object
-from wake196 import decide
-from next197 import advice
+from core.goal.worker import decide
+from core.goal.worker import advice
 
 NEXT={
     "wait":"等待原计划唤醒，不要重复确认。",

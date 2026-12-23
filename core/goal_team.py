@@ -1,5 +1,6 @@
 """Bound sessions coordinate local work. Dispatch and payment stay with the original executors."""
 import json
+from core.goal.encoding import encode
 import re
 
 import governance
@@ -55,7 +56,7 @@ def exists(db,task,name):
 
 
 def parse(parts,steps):
-    from ready188 import ready
+    from core.goal.scheduling import ready
     if not isinstance(parts,list) or len(parts)!=len(steps):
         raise ValueError("每一步须有一份岗位分工")
     rows=[]
@@ -87,10 +88,6 @@ def balance(db):
             (day,governance.date.today().isoformat())).fetchone()[0]
     return dict(day=day,department="项目",limit=limit,spent=spent,held=held,planned=planned,
                 available=max(0,limit-spent-held-planned))
-
-
-def encode(data):
-    return json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(",",":"))
 
 
 def setup(db,view,principal,parts,approve=None):
@@ -127,7 +124,7 @@ def unresolved(db,task):
 
 
 def snapshot(db,team,view,principal):
-    from ready188 import ready
+    from core.goal.scheduling import ready
     task,name=team["task"],team["name"]
     rows=json.loads(team["plan"])
     claims={c["step"]:c for c in db.execute(

@@ -4,7 +4,7 @@ import re
 
 import governance
 from economy import digest
-from goal181 import advance
+from core.goal.lifecycle import advance
 
 LEARN = ("基线与导读", "隔离实操", "独立换题复测", "成果转化与验证")
 NEXT = ("记录原问题、对照指标、项目版本及许可范围", "用授权样例复现，保留对照结果",
@@ -21,7 +21,7 @@ def register(subs):
     commands = p.add_subparsers(dest="action", required=True)
     nxt=commands.add_parser("next",help="从原件规划当前动作，只读，不派工")
     nxt.add_argument("task")
-    nxt.add_argument("name")
+    nxt.add_argument("name", nargs="?", help="省略时按处理顺序列出本单全部目标")
     worker=commands.add_parser("worker",help="预览并限时执行一个已确认的专业岗位契约")
     worker.add_argument("task")
     worker.add_argument("name")
@@ -55,6 +55,7 @@ def register(subs):
     run=commands.add_parser("run",help="预览并连续执行明确选定的学习计划")
     run.add_argument("task")
     group=run.add_mutually_exclusive_group(required=True)
+    group.add_argument("--targets", nargs="+", help="按名称批量预览学习目标，最多八项，共用一次指纹确认")
     group.add_argument("--job",action="append",dest="jobs",help="单目标 JSON，可重复，最多八项")
     group.add_argument("--resume",dest="resume",help="续办原计划摘要")
     run.add_argument("--approve",help="确认整份预览指纹")
@@ -215,6 +216,11 @@ def execute(company,action,task=None,name=None,revision=None,request=None,versio
         return collaborate(company,task,name,**fields)
     if action=="run":
         from core.goal_queue import run
+        targets = fields.pop("targets", None)
+        if targets is not None:
+            if fields.get("jobs") is not None or fields.get("resume") is not None:
+                raise ValueError("仅可选一种计划来源")
+            fields["jobs"] = [json.dumps({"name": target}, ensure_ascii=False) for target in targets]
         return run(company,task,**fields)
     if action=="memory":
         from core.goal_memory import recall

@@ -58,7 +58,7 @@ def normalize(text):
 
 
 def submit(company,expected,body):
-    from phrase186 import parse
+    from core.goal.learning import parse
     if (not expected or type(body)!=dict or set(body)!={"text","approve"}
             or type(body["approve"])!=str):
         raise ValueError("请从已绑定的目标中心重新预览")

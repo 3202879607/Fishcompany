@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 import deepseek
 import economy
 import keychain
-import openai91
+from core import openai_client
 from model_name import valid_id
 
 BJ=timezone(timedelta(hours=8))
@@ -45,7 +45,7 @@ def discover(line,home):
         client=http.client.HTTPSConnection("api.deepseek.com",timeout=12)
         key=deepseek.credential(home)
     elif line=="codexapi":
-        client=http.client.HTTPSConnection(openai91.HOST,timeout=12)
+        client=http.client.HTTPSConnection(openai_client.HOST,timeout=12)
         key=keychain.openai()
     else:
         raise ValueError("unregistered line")
@@ -105,7 +105,7 @@ def choices(home):
     for line,info in entries.items():
         for name,levels in info["models"].items():
             if (line,name) in {("office",economy.HIGH),("official",deepseek.MODEL),
-                               ("local",economy.LOCAL),("codexapi",openai91.MODEL)}:
+                               ("local",economy.LOCAL),("codexapi",openai_client.MODEL)}:
                 continue
             options["catalog:"+line+":"+name]={line:levels if "normal" in levels else ["default",*levels]}
     return dict(day=directory.get("day"),options=options,lines={k:dict(ok=v["ok"],updated=v.get("updated"),count=len(v["models"]))
