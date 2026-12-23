@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鱼鱼公司 · 工作台</title>
+<style>
+/* styles */
+</style>
+<header><svg class="mark" viewBox="0 0 48 42" fill="currentColor" aria-hidden="true"><path d="M2 10Q16 -6 33 10L45 2V18L33 12Q16 28 2 10M46 31Q32 15 15 31L3 23V39L15 33Q32 49 46 31" fill-rule="evenodd"/><g fill="var(--bg)"><circle cx="12" cy="10" r="2"/><circle cx="36" cy="31" r="2"/></g></svg>
+<strong>鱼鱼公司</strong><nav class="tabs" aria-label="工作区"></nav>
+<nav class="utilities" aria-label="工作台设置"><div class="quick-actions"><button id="theme">夜间</button><button id="refresh">刷新</button></div><small role="status" id="sync"></small></nav></header>
+<dialog id="settings" aria-labelledby="modeTitle">
+<h2 id="modeTitle" tabindex="-1">切换公司运行档位</h2>
+<section id="deptPanel">
+<p>这里的例外跨高、中、低三档保留。单个职责请在下方方案里编辑，已单独应用的职责优先。</p>
+<div id="deptEditor"></div>
+<button id="inheritAll">清除跨档例外</button>
+<p id="deptChanges" role="status"></p>
+</section>
+<section id="globalPanel" hidden>
+<p>影响新建和进行中的普通项目。架构、独测、验收和回审固定使用 GPT-6.3。</p>
+<label><input type="radio" name="power" value="performance"><b>高档</b><small>实现和自查均用 GPT-6.3</small></label>
+<label><input type="radio" name="power" value="balanced"><b>中档</b><small>GPT-6.3 实现，DeepSeek 自查</small></label>
+<label><input type="radio" name="power" value="economy"><b>低档</b><small>实现和自查均用 DeepSeek</small></label>
+<p id="fcOverrides"></p></section>
+<small id="impact"></small><small id="modeNote">切换不发起调用，不增加额度。已提交事项保留原记录。</small>
+<p class="attention" role="alert" id="problem"></p>
+<div class="row"><button id="cancel">取消</button><button id="apply">确认切换</button></div>
+</dialog>
+<dialog id="fcWarnings" aria-labelledby="warningTitle">
+<form id="warningForm">
+<h2 id="warningTitle">账户预警</h2>
+<label>DeepSeek 余额低于（元）<input id="dsLimit" type="number" min="0.01" max="999999" step="0.01" required>
+<small>鱼小小提醒一次，余额恢复后重新监测。不会停派或追加预算。</small></label>
+<label>GPT 余量不高于（%）<input id="gptLimit" type="number" min="1" max="99" step="1" required>
+<small>下次派工前切换到可用账号。两边均触线时，完成在途请求后暂停新派工。</small></label>
+<p role="alert" id="warningError"></p>
+<div class="row"><button type="button" id="cancelWarnings">取消</button><button id="saveWarnings">保存预警</button></div>
+</form></dialog>
+<dialog id="draftBox" aria-labelledby="draftHeading">
+<h2 id="draftHeading">交办草稿</h2>
+<p id="draftSource"></p>
+<label for="draftText">核对内容后复制到 OpenCode。仅本页暂存，刷新后清空。</label>
+<textarea id="draftText" rows="7"></textarea>
+<p role="status" class="attention" id="draftNotice"></p>
+<div class="row"><button id="discardDraft">丢弃草稿</button><button id="closeDraft">暂存并关闭</button><button id="copyDraft">复制交办</button></div>
+</dialog>
+<main>
+<div id="notice" role="status" hidden><span></span> <button id="retry">重试</button></div>
+<div id="expiryStatus" role="status" hidden></div>
+<nav id="subnav" aria-label="栏目"></nav>
+<div id="desk" hidden>
+ <div class="deskhead"><h1>工作台</h1><button id="openGoals" aria-haspopup="dialog">目标中心</button><input type="search" id="global" aria-label="搜索工作台" placeholder="搜索交办、项目、员工和知识"></div>
+ <dialog id="goals186" aria-labelledby="goalTitle">
+  <div class="gbar"><h2 id="goalTitle">目标中心</h2><button id="gClose">关闭</button></div>
+  <p id="gScope"></p>
+  <div id="gColumns">
+   <section id="gCreate" hidden>
+    <label for="gText">一句话创建</label>
+    <textarea id="gText" rows="3" maxlength="320" aria-describedby="gExample gStatus"></textarea>
+    <small id="gExample"></small>
+    <div id="gCheck" hidden></div>
+    <div class="gactions"><button id="gSubmit">核对目标</button><button id="gCancel">取消</button></div>
+   </section>
+   <section id="gBudget"></section>
+  </div>
+  <p id="gStatus" tabindex="-1" role="status"></p>
+  <div class="gbar"><h3 id="gCount">目标进度</h3><button id="gReload">刷新进度</button></div>
+  <div id="gRows"></div>
+ </dialog>
+ <div id="found" hidden></div>
+ <div id="today"></div>
+</div>
+<div id="office" hidden>
+<div class="work-layout"><nav id="worklist" aria-label="交办列表"></nav><div class="work-detail">
+<div class="row"><select id="task" aria-label="切换事项" hidden></select><span class="tag" id="state"></span></div>
+<h1 id="title" aria-live="polite">正在读取公司记录…</h1>
+<p id="goal"></p>
+<nav id="worktabs" aria-label="交办内容"></nav>
+<article><div><section id="progress"></section><section id="runs"></section></div><aside id="usage"></aside></article>
+</div></div>
+</div>
+<div id="catalog" hidden>
+<a id="back" hidden></a>
+<div class="heading"><div><div class="heading-name"><h1 id="heading">正在读取…</h1><button id="power" aria-haspopup="dialog" aria-controls="settings" hidden disabled>切换公司档位</button></div><small id="origin"></small></div>
+<div class="row"><input id="query" type="search" placeholder="搜索" aria-label="检索当前栏目"><select id="day" aria-label="筛选" hidden></select><small id="matches" role="status"></small></div></div>
+<div class="chips" id="filters"></div>
+<div class="list" id="results"></div>
+</div>
+</main>
+<script>
+/* scripts */
+</script></html>
