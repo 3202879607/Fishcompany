@@ -115,3 +115,11 @@ def switch(company,mode,version):
 def routes(mode,field="backend"):
     from step_policy import routes as resolve
     return resolve(mode,HIGH,MODEL,LOCAL,field)
+
+
+def excluded(task, area="ordinary"):
+    """Keep the live special-mode registry separate from legacy entry rules."""
+    from core.task_policy import excluded as check
+    return check(task, SPECIAL, area)
+
+

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import fcntl
 import json
+from core.goal.storage import has_table
 from core.goal.encoding import encode
 import os
 import re
@@ -131,7 +132,7 @@ def receipt(db,task,entry):
                        (task,name,digest(f"{entry['key']}:{n}"))).fetchone()
         if row and row[0]==entry["seq"]+n:
             return dict(state="已收证",version=row[0])
-    elif db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_calls182'").fetchone():
+    elif has_table(db, "goal_calls182"):
         row=db.execute("""SELECT r.id,r.state,r.fingerprint FROM goal_calls182 c JOIN runs r ON r.id=c.run
                           WHERE c.task=? AND c.name=? AND c.seq=?""",(task,name,entry["seq"])).fetchone()
         if row:
@@ -188,7 +189,7 @@ def process(company,plan,deadline=None):
     return results
 
 
-def run(company,task,jobs=None,approve=None,resume=None,wait=None):
+def run(company,task,jobs=None,approve=None,resume=None,wait=None,*,collect_only=False):
     if resume is not None:
         if jobs is not None or approve is not None or wait is not None or not re.fullmatch("[a-f0-9]{64}",resume):
             raise ValueError("续办只接受原计划摘要")
@@ -198,6 +199,10 @@ def run(company,task,jobs=None,approve=None,resume=None,wait=None):
         if type(wait) is not int or not 0<=wait<=600:
             raise ValueError("自动等候须在 0 至 600 秒内")
         plan,report=preview(company,task,jobs,wait)
+        if collect_only and (report["model_calls"] or
+                any(i["preview"].get("model_calls") != 0 for i in report["items"]) or
+                any(e["action"]!="record" or not e["key"] for e in plan["entries"])):
+            raise ValueError("仅可确认全部就绪的本机收证步骤")
         if approve is None:
             return report
         if approve!=report["approve"]:

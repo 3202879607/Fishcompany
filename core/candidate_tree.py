@@ -256,6 +256,7 @@ def prepare(company,task,rev,work,area):
     edited=hashes(draft)
     live=read_tree(g.ROOT)
     baseline=hashes(live)
+    original=live.copy()
     changes=affected(base,edited,set(),{})
     conflicts=[k for k in changes if base.get(k)!=baseline.get(k)]
     if conflicts:
@@ -273,6 +274,8 @@ def prepare(company,task,rev,work,area):
             del live[key]
     if hashes(read_tree(root,strict=True))!=edited or hashes(read_tree(g.ROOT))!=baseline:
         raise ValueError("取候选期间发生写入，请重新取快照")
+    from core.dependency_boundary import check
+    check(original,live)
     manifest=hashes(live)
     return baseline,manifest,sorted(areas),live
 
@@ -312,7 +315,10 @@ def validate(company,task,revision,work,summary,pair,area,recheck):
     build=g.fingerprint(files)
     stamp=digest(json.dumps([base,files,areas]))
     runtime=runtime_id()
-    prefix=("流程指纹 "+pair+"\n" if pair else "")+f"版本 {build}，候选 {stamp}，"
+    from core.project_workspace import binding
+    with company.db() as db:
+        projects=binding(db,t,v)
+    prefix=("流程指纹 "+pair+"\n" if pair else "")+projects+f"版本 {build}，候选 {stamp}，"
     suffix=f" 项通过。环境 {runtime}\n项目鱼说明：{summary}"
     with company.db(True) as db:
         old=db.execute("""SELECT c.sha,c.report,x.log FROM candidates x JOIN checks c USING(task,revision,sha)
@@ -339,7 +345,7 @@ def validate(company,task,revision,work,summary,pair,area,recheck):
     sha=digest(report)
     with company.db(True) as db:
         from squads import manifest
-        if not lane(db,company,t,v) or pair!=manifest(db,t,v):
+        if not lane(db,company,t,v) or pair!=manifest(db,t,v) or projects!=binding(db,t,v):
             raise ValueError("验证期间绑定或流程变化")
         store(db,source,files)
         db.execute("INSERT OR IGNORE INTO materials VALUES(?,?,?)",(t,sha,report))

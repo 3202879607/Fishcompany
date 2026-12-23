@@ -511,6 +511,22 @@ def main():
         c = Company()
         if op=="goal":
             from core.goals import execute
+            if a["action"]=="relay":
+                from core.goal_relay import relay
+                a.pop("action")
+                print(json.dumps(relay(c,**a),ensure_ascii=False,indent=2))
+                return
+            if a.pop("interactive", False):
+                if (not a.get("collect") or a.get("approve") is not None
+                        or not sys.stdin.isatty() or not sys.stderr.isatty()):
+                    raise ValueError("交互确认仅限终端 --collect，不能同时指定 --approve")
+                preview=execute(c,**a)
+                print(json.dumps(preview,ensure_ascii=False,indent=2),file=sys.stderr)
+                print("核对目标、证据和顺序，输入完整 approve 指纹确认；回车取消：",file=sys.stderr,flush=True)
+                answer=sys.stdin.readline().rstrip("\r\n")
+                if answer!=preview["approve"]:
+                    raise ValueError("已取消，未收证")
+                a["approve"]=answer
             print(json.dumps(execute(c,**a),ensure_ascii=False,indent=2))
             return
         if op=="develop-resolve":
@@ -676,6 +692,16 @@ def main():
                 if not a["routine"]:
                     a["quality"]=True
             result=getattr(governance,op)(c,**a)
+            if op=="submit" and result and result.get("state")=="已集成":
+                try:
+                    from core.goal_relay import after_submit
+                    follow=after_submit(c,a["task"])
+                    if follow:
+                        result["relay"]=follow
+                except Exception as exc:
+                    # Installation is already committed. Do not suggest resubmitting.
+                    result["relay"]=dict(state="hold",reason=str(exc) if isinstance(exc,ValueError)
+                                         else "接续异常，核对原号",next="查 goal relay --status，勿重交")
         else:
             result = getattr(c,op)(**a)
         if result is not None:

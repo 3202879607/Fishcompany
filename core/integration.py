@@ -96,6 +96,8 @@ def check_tree(db,c,t,v,sha):
         raise ValueError("缺少本版只读候选")
     base,files,areas=candidate
     report=db.execute("SELECT report FROM checks WHERE task=? AND revision=? AND sha=?",(t,v,sha)).fetchone()[0]
+    from core.project_workspace import recheck
+    recheck(db,t,v,report)
     if not report.split("\n项目鱼说明：",1)[0].endswith("环境 "+tree.runtime_id()):
         raise ValueError("运行环境变化，请复验")
     current=tree.read_tree(g.ROOT)

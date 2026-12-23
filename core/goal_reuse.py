@@ -1,9 +1,10 @@
 """Local suggestions from explicitly selected, verified goal stages."""
+from core.goal.encoding import encode
 import json
 import governance
-from core import goals, goal_drive, goal_team, resources
+from core import goals, goal_drive, resources
 from economy import digest
-from core.goal.review import counts, methods, ready
+from core.goal.review import counts, independent, methods, ready
 
 GUIDES={
     "race":"同时提交两次相同请求，核对最终只产生一份记录。",
@@ -29,7 +30,7 @@ def verified(db,view,stage):
         raise ValueError("来源阶段待核")
     proof=goal_drive.receipt(db,*row,goal_drive.marker(task,name,stage))
     if (not proof or item.get("delivery")!=proof or
-            digest(goal_team.encode(proof))!=item["proof"] or
+            digest(encode(proof))!=item["proof"] or
             goals.evidence(db,task,view["revision"],item["proof"],False,stage-1,view["role"],name)!=item["proof"]):
         raise ValueError("来源证据不符")
     return proof
@@ -78,6 +79,8 @@ def recap(company,task,name):
                 or [s["title"] for s in plan["steps"]]!=view["steps"]):
             raise ValueError("核对原会话、版本和委托")
         proofs=[verified(db,view,n) for n in range(1,view["recorded"]+1)]
+        if not independent(proofs):
+            raise ValueError("阶段或质量回执重复，须复核原件")
         done,left=counts(len(view["steps"]),[r["child"] for r in proofs])
         return dict(task=task,name=name,state=view["state"],verified=done,remaining=left,
                     ready_for_review=ready(view["state"],left),

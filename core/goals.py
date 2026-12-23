@@ -1,5 +1,6 @@
 """Local evidence journal. A checkpoint never grants execution authority."""
 import json
+from core.goal.storage import has_table
 import re
 
 import governance
@@ -19,6 +20,18 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS goal_events181(
 def register(subs):
     p = subs.add_parser("goal", help="本机目标与学习证据；cycle/run 确认后可派发")
     commands = p.add_subparsers(dest="action", required=True)
+    from core import project_workspace
+    project_workspace.register(commands)
+    relay=commands.add_parser("relay",help="确认一次验收后接续，默认仅预览")
+    relay.add_argument("task")
+    relay.add_argument("name")
+    which=relay.add_mutually_exclusive_group(required=True)
+    which.add_argument("--contract")
+    which.add_argument("--status",action="store_true")
+    which.add_argument("--resume")
+    which.add_argument("--cancel")
+    relay.add_argument("--expires")
+    relay.add_argument("--approve")
     nxt=commands.add_parser("next",help="从原件规划当前动作，只读，不派工")
     nxt.add_argument("task")
     nxt.add_argument("name", nargs="?", help="省略时按处理顺序列出本单全部目标")
@@ -55,6 +68,8 @@ def register(subs):
     run=commands.add_parser("run",help="预览并连续执行明确选定的学习计划")
     run.add_argument("task")
     group=run.add_mutually_exclusive_group(required=True)
+    group.add_argument("--collect",nargs="+",help="一次收证：目标名=证据引用，最多八组")
+    run.add_argument("--interactive",action="store_true",help="仅 --collect：终端预览后输入完整指纹确认")
     group.add_argument("--targets", nargs="+", help="按名称批量预览学习目标，最多八项，共用一次指纹确认")
     group.add_argument("--job",action="append",dest="jobs",help="单目标 JSON，可重复，最多八项")
     group.add_argument("--resume",dest="resume",help="续办原计划摘要")
@@ -128,7 +143,7 @@ def evidence(db, task, rev, proof, learn, index, role, name):
             AND id=? AND state='已答复'""",(task,rev,int(proof[4:]))).fetchone()
         if not row or not (row["answer"] or "").strip():
             raise ValueError("缺本版有效答复")
-        if db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_calls182'").fetchone():
+        if has_table(db, "goal_calls182"):
             call=db.execute("SELECT action,name FROM goal_calls182 WHERE run=?",(int(proof[4:]),)).fetchone()
             if call and (call[0]!="guide" or index!=0 or row["role"]!=role or call[1]!=name):
                 raise ValueError("出题或诊断不是学习证据，导读仅限第一轮")
@@ -196,6 +211,21 @@ def append(db,task,name,seq,epoch,principal,request,item):
 
 def execute(company,action,task=None,name=None,revision=None,request=None,version=None,
             note=None,proof=None,*,expected_scope=None,**fields):
+    if action=="workspace":
+        from core import project_workspace
+        def authorize(db):
+            who=governance.session_id()
+            row=db.execute("""SELECT t.revision,m.epoch FROM tasks t JOIN mandates m ON t.id=m.task
+              JOIN bindings b ON t.id=b.task JOIN development d ON t.id=d.task AND t.revision=d.revision
+              WHERE t.id=? AND t.state='进行中' AND b.session=? AND d.principal=?""",(task,who,who)).fetchone()
+            if not row:
+                raise ValueError("请绑定、委托并建立本版开发工作区")
+            view=project(db,task,name)
+            governance.allowed(db,task,view["role"])
+            if view["kind"]!="general" or view["epoch"]!=row[1] or view["state"] not in ("active","review"):
+                raise ValueError("须为原委托的有效通用目标")
+            return [task,row[0],name,who,row[1]]
+        return project_workspace.execute(company,authorize,**fields)
     if action=="next":
         from core.goal_planning import recommend
         return recommend(company,task,name)
@@ -217,11 +247,15 @@ def execute(company,action,task=None,name=None,revision=None,request=None,versio
     if action=="run":
         from core.goal_queue import run
         targets = fields.pop("targets", None)
-        if targets is not None:
-            if fields.get("jobs") is not None or fields.get("resume") is not None:
+        collect = fields.pop("collect", None)
+        if collect is not None or targets is not None:
+            if (fields.get("jobs") is not None or fields.get("resume") is not None
+                    or collect is not None and targets is not None):
                 raise ValueError("仅可选一种计划来源")
-            fields["jobs"] = [json.dumps({"name": target}, ensure_ascii=False) for target in targets]
-        return run(company,task,**fields)
+            from core.goal.collection import jobs
+            items = jobs(collect) if collect is not None else [{"name": target} for target in targets]
+            fields["jobs"] = [json.dumps(item, ensure_ascii=False) for item in items]
+        return run(company,task,collect_only=collect is not None,**fields)
     if action=="memory":
         from core.goal_memory import recall
         return recall(execute(company,"show",task,name))
@@ -242,7 +276,7 @@ def execute(company,action,task=None,name=None,revision=None,request=None,versio
             if expected_scope is not None and expected_scope!=(principal,task,revision,epoch):
                 raise ValueError("绑定或委托已改变，请重新核对")
             db.execute(SCHEMA)
-        elif not db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_events181'").fetchone():
+        elif not has_table(db, "goal_events181"):
             if action=="list":
                 return []
             raise ValueError("目标不存在")

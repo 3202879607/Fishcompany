@@ -29,3 +29,22 @@ def ready(state, remaining):
     if type(remaining) is not int or not 0 <= remaining <= 32:
         raise ValueError("invalid remaining")
     return state == "review" and remaining == 0
+
+
+def independent(deliveries):
+    if not isinstance(deliveries, list):
+        return False
+    children, numbers = set(), set()
+    for item in deliveries:
+        if not isinstance(item, dict):
+            return False
+        child = item.get("child")
+        if not isinstance(child, str) or not child.strip() or child in children:
+            return False
+        children.add(child)
+        for role in ("test", "review"):
+            number = item.get(role)
+            if type(number) is not int or number <= 0 or number in numbers:
+                return False
+            numbers.add(number)
+    return True

@@ -1,5 +1,7 @@
 """Advance a bounded roadmap using installed, independently verified deliveries."""
+from core.goal.encoding import encode
 import json
+from core.goal.storage import has_table
 import re
 
 import governance
@@ -18,7 +20,7 @@ SCHEMA=(
 
 
 def enrolled(db,task,name):
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_drives191'").fetchone():
+    if has_table(db, "goal_drives191"):
         return db.execute("SELECT seal,plan FROM goal_drives191 WHERE task=? AND name=?",(task,name)).fetchone()
 
 
@@ -32,7 +34,7 @@ def stages(db,view,first,track,principal):
         raise ValueError("仅从尚未收证的活动目标开始")
     if first is not None:
         goals.key(first)
-        if (first==task or first in power.SPECIAL or first in ("F99","F178","F184")
+        if (first==task or power.excluded(first, "drive")
                 or not db.execute("""SELECT 1 FROM events WHERE task=? AND source='立项'
                     AND session=? AND instr(note,?)=1 AND id>(
                         SELECT id FROM events WHERE task=? AND source='立项')""",
@@ -64,10 +66,18 @@ def delivery(db,child,rev,*,stage=None):
         WHERE e.task=? AND e.revision=? AND (c.build=i.build OR EXISTS(
           SELECT 1 FROM combined_checks x WHERE x.task=e.task AND x.revision=e.revision
             AND x.sha=e.sha AND x.build=i.build))""",(child,rev-2)).fetchone()
-    if not row or digest(row["report"])!=row["sha"] or (
-            stage is not None and stage not in row["report"].split()):
+    if not row or digest(row["report"])!=row["sha"]:
         return None
     sha,test,review,report=row
+    if stage is not None:
+        from core.goal.markers import matches
+        scope=db.execute("SELECT note FROM events WHERE task=? AND source='立项' ORDER BY id LIMIT 1",
+                         (child,)).fetchone()
+        # A professional verification adds exactly one manifest header.
+        body=re.sub(r"\A流程指纹 [a-f0-9]{64}\n", "", report, count=1)
+        body=re.sub(r"\A工程验收 [a-f0-9]{64}\n", "", body, count=1)
+        if not scope or not matches(body,stage,scope[0]):
+            return None
     if not quality_close.receipts(db,child,rev-2,sha,test,review)[0]:
         return None
     quality_close.full_report(db,report,test,review)
@@ -98,6 +108,22 @@ def next_id(db):
     return "F"+str(max([190,*nums])+1)
 
 
+def check_relay(db,row):
+    if digest(row["plan"]) != row["seal"] or row["phase"]!="ready":
+        raise ValueError("接续已取消或记录已变")
+    p=json.loads(row["plan"])
+    task,name=p["task"],p["name"]
+    prior=enrolled(db,task,name)
+    view=goals.project(db,task,name)
+    governance.allowed(db,task,p["role"])
+    if (not prior or digest(prior["plan"])!=p["drive"] or prior["seal"]!=p["drive"]
+            or view["state"]!="active" or view["next"].startswith("只读历史：")
+            or view["version"]!=p["version"]+1 or view["recorded"]!=p["stage"]-1
+            or view["revision"]!=json.loads(prior["plan"])["revision"]
+            or p["day"]!=operations.today() or row["child"]!=p["child"]):
+        raise ValueError("接续已暂停或过期")
+
+
 def tick(company,db,view,plan,seal):
     task,name=view["task"],view["name"]
     result=dict(task=task,name=name,resume=seal,advanced=[])
@@ -124,8 +150,8 @@ def tick(company,db,view,plan,seal):
             db.execute("INSERT INTO goal_stages191 VALUES(?,?,?)",(seal,number,child))
         if action in ("open","work"):
             return dict(result,action="work",child=child,marker=tag,created=action=="open",
-                        next="核对该单当前委托和进度，按原流程办理，验证说明须单独保留阶段标记")
-        text=goal_team.encode(proof)
+                        next="核对当前委托和进度，验证说明须单独保留阶段标记；有后续阶段可在提交前用 goal relay 预订，未确认不自动派工")
+        text=encode(proof)
         sha=digest(text)
         db.execute("INSERT OR IGNORE INTO materials VALUES(?,?,?)",(task,sha,text))
         goals.append(db,task,name,view["version"]+1,view["epoch"],plan["principal"],
@@ -142,11 +168,11 @@ def drive(company,task,name,first=None,track=None,approve=None,resume=None):
     goals.key(name)
     with company.db(approve is not None or resume is not None) as db:
         principal,bound,rev=resources.identity(db)
-        if bound!=task or task in power.SPECIAL or task in ("F99","F178","F184"):
+        if bound!=task or power.excluded(task, "drive"):
             raise ValueError("仅当前绑定普通主单")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_events181'").fetchone():
+        if not has_table(db, "goal_events181"):
             raise ValueError("须先创建通用目标")
-        if (db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_stages191'").fetchone()
+        if (has_table(db, "goal_stages191")
                 and db.execute("SELECT 1 FROM goal_stages191 WHERE child=?",(task,)).fetchone()):
             raise ValueError("阶段单不得递归开立计划")
         view=goals.project(db,task,name)
@@ -173,14 +199,14 @@ def drive(company,task,name,first=None,track=None,approve=None,resume=None):
                 if approve!=prior[0] or old["first"]!=first or sorted(track or [])!=sorted(links):
                     raise ValueError("已确认计划不可改参")
             return dict(task=task,name=name,resume=prior[0],next="使用 --resume 续办")
-        if (first and db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_drives191'").fetchone()
+        if (first and has_table(db, "goal_drives191")
                 and db.execute("""SELECT 1 FROM goal_drives191 WHERE task=?
                     UNION ALL SELECT 1 FROM goal_stages191 WHERE child=?""",(first,first)).fetchone()):
             raise ValueError("首单已关联其他计划")
         rows=stages(db,view,first,track,principal)
         plan=dict(task=task,name=name,revision=rev,epoch=epoch,version=view["version"],
                   principal=principal,first=first,steps=rows)
-        raw=goal_team.encode(plan)
+        raw=encode(plan)
         seal=digest(raw)
         if approve is None:
             return dict(task=task,name=name,revision=rev,first=first,steps=rows,approve=seal,

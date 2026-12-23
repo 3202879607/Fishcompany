@@ -4,7 +4,7 @@
 
 Fishcompany is a local workbench for coordinating AI agents. Assign a goal, define what counts as done, limit model use and track evidence across implementation, testing and independent review.
 
-**Developer preview · v0.1.0.** The interface is in Chinese. A fresh installation starts with 11 roles, six skill guides and no projects or account data. The dashboard, goal planner and offline tests work without model keys.
+**Developer preview · v0.2.0.** The interface is in Chinese. A fresh installation starts with 11 roles, six skill guides and no projects or account data. The dashboard, goal planner and offline tests work without model keys.
 
 ![Goal Center with a six-step plan for a sample export task](docs/goals.png)
 
@@ -49,3 +49,7 @@ The lead reviews the task and integrates changes. Specialists work on the implem
 Real dispatch requires a compatible OpenCode CLI, access to the configured models, explicit approval and sufficient budget. Automatic dispatch starts disabled. Model identifiers and local tool paths are environment-specific. The full verification workflow requires macOS `sandbox-exec`. External provider combinations have not all been tested.
 
 Keep `.fish/` private. The local HTTP server assumes a trusted single user and has no remote authentication. See [SECURITY.md](SECURITY.md). Licensed under [Apache-2.0](LICENSE).
+
+## Multi-project workspaces
+
+See [PROJECTS.md](PROJECTS.md) for the offline demo and manifest. On macOS run `python scripts/project_demo.py --verify` from your virtual environment. This checks a disposable Git repository, a read-only reference and a ZIP snapshot together. No model, production data or remote push is needed.

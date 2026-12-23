@@ -439,6 +439,9 @@ def sign(company,squad,sha,verdict):
         if not work and candidate_tree.production(company):
             raise ValueError("请先建立独立工作区")
         snapshot=candidate_tree.candidate(db,t,v,sha) if work else None
+        if work and receipt:
+            from core.project_workspace import recheck
+            recheck(db,t,v,receipt[1])
         if not receipt or not (snapshot if work else quality_gate.current(db,t,v,sha,receipt[0])) or not receipt[1].startswith("流程指纹 "+manifest(db,t,v)+"\n"):
             raise ValueError("缺当前版本实测")
         if db.execute("""SELECT count(*) FROM seats JOIN runs ON runs.id=seats.run

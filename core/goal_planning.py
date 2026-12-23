@@ -1,5 +1,6 @@
 """Local planning. Never treat text, elapsed time or an empty queue as evidence."""
 import json
+from core.goal.storage import has_table
 import re
 
 import governance
@@ -34,7 +35,7 @@ def recommend(c, task, name=None):
         principal = governance.session_id()
         if not db.execute("SELECT 1 FROM bindings WHERE session=? AND task=?", (principal, task)).fetchone():
             raise ValueError("请核对当前交办绑定")
-        if not exists(db, "goal_events181"):
+        if not has_table(db, "goal_events181"):
             if name is None:
                 return []
             raise ValueError("目标不存在")
@@ -43,10 +44,6 @@ def recommend(c, task, name=None):
             return suggestion(db, task, name, principal)
         names = db.execute("SELECT name FROM goal_events181 WHERE task=? AND seq=1", (task,))
         return prioritize([suggestion(db, task, row[0], principal) for row in names])
-
-
-def exists(db, table):
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
 
 
 def suggestion(db, task, name, principal):
@@ -90,18 +87,22 @@ def suggestion(db, task, name, principal):
     if decision=="hold":
         return result("hold",memory["next"])
     if team:
-        return result("team","从 goal team board 核对依赖、可领取岗位和余额")
+        try:
+            batch=goal_team.recommend_batch(db,v,principal)
+        except ValueError:
+            return result("hold","分工、权限或依赖状态待复核，暂停建议")
+        return dict(result("team" if batch["batch"] else "hold",batch["next"]),**batch)
     if drive:
         return result("drive","用 goal recap 复核阶段原件，再按原摘要续办")
     runs=[]
-    if v["kind"]=="learn" and exists(db, "goal_calls182"):
+    if v["kind"]=="learn" and has_table(db, "goal_calls182"):
         row=db.execute("""SELECT r.id,r.state FROM goal_calls182 c JOIN runs r ON r.id=c.run
             WHERE c.task=? AND c.name=? AND c.seq=?""",(task,name,v["version"])).fetchone()
         if row:
             if row["state"]!="已答复":
                 return result("reconcile","核对学习原号，禁止重发",[row["id"]])
             runs=[row["id"]]
-    if v["kind"]=="general" and exists(db, "goal_workers196"):
+    if v["kind"]=="general" and has_table(db, "goal_workers196"):
         row=db.execute("SELECT * FROM goal_workers196 WHERE task=? AND revision=? AND name=?",
                        (task,v["revision"],name)).fetchone()
         if row:

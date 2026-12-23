@@ -1,5 +1,6 @@
 """Bound sessions coordinate local work. Dispatch and payment stay with the original executors."""
 import json
+from core.goal.storage import has_table
 from core.goal.encoding import encode
 import re
 
@@ -51,7 +52,7 @@ SCHEMA=(
 
 
 def exists(db,task,name):
-    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='goal_teams188'").fetchone()
+    return bool(has_table(db, "goal_teams188")
                 and db.execute("SELECT 1 FROM goal_teams188 WHERE task=? AND name=?",(task,name)).fetchone())
 
 
@@ -80,7 +81,7 @@ def balance(db):
     spent,held=operations.totals(db,"项目",day)
     limit=operations.allowance(db,"项目",day)
     planned=0
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_claims188'").fetchone():
+    if has_table(db, "goal_claims188"):
         planned=db.execute("""SELECT coalesce(sum(c.cost),0) FROM goal_claims188 c
             JOIN goal_teams188 p USING(task,name) JOIN tasks t ON t.id=c.task
             JOIN mandates m ON m.task=t.id WHERE c.day=? AND c.state='busy' AND t.revision=p.rev
@@ -159,6 +160,35 @@ def snapshot(db,team,view,principal):
         board["evidence"]=[f"{r['step']}.{r['role']} #{r['run']} {r['summary']}" for r in rows]
         board["verification"]=board["marker"]+" "+" ".join(f"{r['role']}#{r['run']}" for r in rows)
     return board
+
+
+def recommend_batch(db, view, principal):
+    """Rebuild the next batch from the same snapshot, without claiming anything."""
+    from core.goal.selection import plan_batch
+    task,name=view["task"],view["name"]
+    team=db.execute("SELECT * FROM goal_teams188 WHERE task=? AND name=?", (task,name)).fetchone()
+    if (team["rev"],team["epoch"]) != (view["revision"],view["epoch"]):
+        raise ValueError("分工版本已变")
+    for role in {r["role"] for r in json.loads(team["plan"])} | {"tester","review"}:
+        governance.allowed(db,task,role)
+    board=snapshot(db,team,view,principal)
+    rows=board["parts"]
+    available=board["budget"]["available"]
+    releases=dict(db.execute("""SELECT step,count(*) FROM goal_claims188
+        WHERE task=? AND name=? AND state='released' GROUP BY step""",(task,name)))
+    chosen=plan_batch(rows,available,releases)
+    batch=[{k:rows[i-1][k] for k in ("step","role","title","cost")} for i in chosen]
+    reconsider=[r["step"] for r in rows if r["state"]=="ready" and releases.get(r["step"],0)>=2]
+    if batch:
+        hint="建议领取："+ "、".join(f'{r["step"]}.{r["title"]}' for r in batch)
+    elif any(r["state"]=="budget" for r in rows):
+        hint="余额不足，停止新增领取建议"
+    else:
+        hint="没有可推荐步骤，核对在途、前置回执和调度状态"
+    if reconsider:
+        hint+="；多次退回，先复查分工和方法："+ "、".join(map(str,reconsider))
+    return dict(batch=batch,available_fen=available,estimated_fen=sum(r["cost"] for r in batch),
+                reconsider=reconsider,next=hint)
 
 
 def take(db,team,board,principal,role,intent,step=None):
@@ -270,9 +300,9 @@ def execute(company,task,name,operation,**args):
     goals.key(name)
     with company.db(operation!="board" and not (operation=="plan" and args.get("approve") is None)) as db:
         principal,bound,rev=resources.identity(db)
-        if task!=bound or task in power.SPECIAL or task in ("F99","F178","F184"):
+        if task!=bound or power.excluded(task, "drive"):
             raise ValueError("仅当前绑定普通交办可协作")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_events181'").fetchone():
+        if not has_table(db, "goal_events181"):
             raise ValueError("请先建立多步通用目标")
         view=goals.project(db,task,name)
         grant=db.execute("SELECT epoch,roles FROM mandates WHERE task=?",(task,)).fetchone()

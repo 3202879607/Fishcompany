@@ -1,5 +1,7 @@
 """One bounded, pre-approved professional handoff per task revision."""
+from core.goal.encoding import encode
 import json
+from core.goal.storage import has_table
 from pathlib import Path
 import subprocess
 import sys
@@ -32,7 +34,7 @@ def current(db,task,name):
     principal,bound,rev=resources.identity(db)
     if task!=bound:
         raise ValueError("仅允许当前绑定交办")
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_workers196'").fetchone():
+    if has_table(db, "goal_workers196"):
         row=db.execute("SELECT * FROM goal_workers196 WHERE task=? AND revision=?",(task,rev)).fetchone()
         if row and (row["name"]!=name or row["principal"]!=principal):
             raise ValueError("本版已有其他目标或会话领取")
@@ -45,7 +47,7 @@ class Stop(ValueError):
 
 def context(db,task,name):
     header=goal_queue.scope(db,task)
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='goal_events181'").fetchone():
+    if not has_table(db, "goal_events181"):
         raise ValueError("请先建档通用目标")
     view=goals.project(db,task,name)
     who=db.execute("SELECT author FROM goal_events181 WHERE task=? AND name=? AND seq=1",
@@ -61,6 +63,13 @@ def context(db,task,name):
 def guard(db,plan):
     h=plan["scope"]
     task=h["task"]
+    if plan["name"]=="delivery" and has_table(db,"goal_relays"):
+        relay=db.execute("SELECT * FROM goal_relays WHERE child=?", (task,)).fetchone()
+        if relay and h["revision"]==3:
+            if digest(relay["plan"])!=relay["seal"]:
+                raise Stop("接续记录已变")
+            if json.loads(relay["plan"])["worker"]==digest(encode(plan)):
+                goal_drive.check_relay(db,relay)
     principal,bound,rev=resources.identity(db)
     view=goals.project(db,task,plan["name"])
     if ((principal,bound,rev)!=(h["principal"],task,h["revision"])
@@ -71,7 +80,7 @@ def guard(db,plan):
             or goal_drive.enrolled(db,task,plan["name"]) or goal_team.exists(db,task,plan["name"])):
         raise Stop("目标、日期或授权已变")
     row=db.execute("SELECT state,due,deadline FROM goal_workers196 WHERE seal=?",
-                   (digest(goal_queue.encode(plan)),)).fetchone()
+                   (digest(encode(plan)),)).fetchone()
     if not row or row[0]!="running" or not row[1]<=time.time()<row[2]:
         raise Stop("执行窗口无效")
 
@@ -79,7 +88,7 @@ def guard(db,plan):
 def summary(db,row):
     result={k:row[k] for k in ("task","revision","name","state","reason","due","deadline","seal")}
     plan=json.loads(row["plan"])
-    if digest(goal_queue.encode(plan))!=row["seal"]:
+    if digest(encode(plan))!=row["seal"]:
         raise ValueError("计划摘要不符")
     result["role"]=plan["role"]
     runs=db.execute("""SELECT r.id,r.state,a.squad,m.step FROM auto_steps s JOIN runs r ON r.id=s.run
@@ -197,7 +206,7 @@ def worker(company,task,name,contract=None,approve=None,resume=None,status=False
                   token=p["approve"],job=p["preview"]["approve"],delay=delay)
         if operations.SCHEDULE_GUARD.get():
             plan["scheduled"]=True
-        raw=goal_queue.encode(plan)
+        raw=encode(plan)
         seal=digest(raw)
         if approve is None:
             return dict(approve=seal,objective=view["objective"],step=view["current"],handoff=p,
